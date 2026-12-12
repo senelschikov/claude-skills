@@ -7,6 +7,8 @@ const GUIDE = ['## Code comments. Budget', 'guide-code-section', '## In-file hea
   '## Commit message', 'guide-commit-section'].join('\n')
 const SKILL = 'name: x\n\nShort form: two lines per fact.\n\nmore'
 const ON = { options: { enabled: true } }
+const compose = ($: { prompt: { compose: (e: never) => Promise<{ sections: readonly { id: string; text: string }[] }> } }) =>
+  $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] } as never)
 
 /** A world beneath the plugin: files by path, no processes, and a log of every path the plugin touched. */
 type Proc = (argv: readonly string[]) => string
@@ -53,7 +55,7 @@ function world(on: On, files: Record<string, string> = {}, env: Record<string, s
     if (e.tool === 'Bash' || e.tool === 'PowerShell') exec(e.command)
     return { result: 'ran' }
   })
-  on('classic.SessionStart', () => ({}))
+  on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'x', scope: 'shared' as const }] }))
   return { touched, files, saves, clock }
 }
 
@@ -137,7 +139,7 @@ describe('security and gates', () => {
     const r = await $.tool.call({ tool: 'Write', file_path: '/w/a.py', content: com(12) })
     expect(outcome(r)).toBeUndefined()
     expect(w.touched).toEqual([])
-    expect((await $.classic.SessionStart({ source: 'startup' })).additionalContext ?? []).toHaveLength(0)
+    expect((await compose($)).sections.map(x => x.id)).toEqual(['intro'])
   })
   test('the manifest default is on: a 12-run is denied with no options given', async ($, on) => {
     world(on, guideFiles)
@@ -146,14 +148,18 @@ describe('security and gates', () => {
   test('CLAUDE_COMMENT_GUARD=off passes everything through', ON, async ($, on) => {
     world(on, guideFiles, { CLAUDE_COMMENT_GUARD: 'off' })
     expect(outcome(await $.tool.call({ tool: 'Write', file_path: '/w/a.py', content: com(12) }))).toBeUndefined()
-    expect((await $.classic.SessionStart({ source: 'startup' })).additionalContext ?? []).toHaveLength(0)
+    expect((await compose($)).sections.map(x => x.id)).toEqual(['intro'])
   })
-  test('SessionStart carries the short form when enabled', ON, async ($, on) => {
+  test('the system prompt carries the short form when enabled, once per render', ON, async ($, on) => {
     world(on, guideFiles)
-    const r = await $.classic.SessionStart({ source: 'compact' })
-    expect(r.additionalContext?.[0]).toMatch(/^comment-guard is active/)
-    expect(r.additionalContext?.[0]).toContain('Short form: two lines per fact.')
-    expect(r.additionalContext?.[0]).toMatch(/Full rules: (\/|[A-Za-z]:)\S+\/skills\/comment-style\/comment-style\.md$/)
+    for (let i = 0; i < 2; i++) {
+      const r = await compose($)
+      expect(r.sections.map(x => x.id)).toEqual(['intro', 'comment-guard:short-form'])
+      const text = r.sections[1].text
+      expect(text).toMatch(/^comment-guard is active/)
+      expect(text).toContain('Short form: two lines per fact.')
+      expect(text).toMatch(/Full rules: (\/|[A-Za-z]:)\S+\/skills\/comment-style\/comment-style\.md$/)
+    }
   })
 })
 

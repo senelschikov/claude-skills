@@ -6,8 +6,18 @@ Add new entries under "Unreleased" and move them under a dated heading when they
 ## Unreleased
 
 ### Added
+- `ingress-with-domain`: publish a k8s service on a new public domain from an INFRASTRUCTURE
+  ticket: MRs in hiera (nginx vhost), k8s-clusters (ingress), dns and cloudflare; VPN-only first
+  if asked.
+- `kubeseal`: seal/unseal values for sealed-secrets with the cluster's cert and fill them into
+  values/kustomization files; TLS cert + key export from .p12, and a kube API fallback for the
+  sealing cert when the ingress cert is expired.
 - `review`: domain checklists for Terragrunt/OpenTofu units and k8s namespaces
   (`references/terragrunt.md`) and Puppet modules with Hiera data (`references/puppet-hiera.md`).
+
+### Changed
+- `comment-guard`: the short form goes into the system prompt via `prompt.compose` (once per
+  load) instead of `classic.SessionStart`, where a managed plugin could skip the user tier.
 
 ## 2026-11-11
 

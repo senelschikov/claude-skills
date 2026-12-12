@@ -1,6 +1,6 @@
 import { atom, read, update } from 'claude-code'
 import type {
-  ClassicEventOf, ClassicResultOf, EngineInterface, Register, SessionEndInput, SessionEndResult, ToolCallInput, ToolCallResult,
+  EngineInterface, PromptComposeInput, PromptComposeResult, Register, SessionEndInput, SessionEndResult, ToolCallInput, ToolCallResult,
 } from 'claude-code'
 
 import type { CommentGuardDenied } from '../types'
@@ -37,6 +37,8 @@ const MAX_CANDIDATES = 200
 const BULK = 20
 const DIFF0 = ['-U0', '--no-color']
 const GUIDE = 'skills/comment-style/comment-style.md'
+const SECTION = 'comment-guard:short-form'
+let shortText: string | undefined
 const SKILL = 'skills/comment-style/SKILL.md'
 const STATS = 'comment-guard-stats'
 
@@ -462,17 +464,17 @@ async function bashGuard($: $, e: ToolCallInput, next: Next): Promise<ToolCallRe
   return finish($, ran, lines, now)
 }
 
-type StartEvent = ClassicEventOf['classic.SessionStart']
-type StartNext = (e: StartEvent) => Promise<ClassicResultOf['classic.SessionStart']>
-
-async function sessionStart($: $, e: StartEvent, next: StartNext) {
-  if (!enabled || (await off($))) return next(e)
-  const text = `comment-guard is active. Before writing any code comment, file header, commit or MR text: ${await shortForm($)}\nFull rules: ${join($.plugin.root, GUIDE)}`
-  const now = await $.clock.now()
-  inject(await counters($, 'main', undefined, now), 'short', text.length)
+/** Not classic.SessionStart: a managed plugin's next.to can skip the user tier there. Text is read once per load. */
+async function composeSection($: $, e: PromptComposeInput, next: (e: PromptComposeInput) => Promise<PromptComposeResult>): Promise<PromptComposeResult> {
   const r = await next(e)
-  await saveSoon($, now)
-  return { ...r, additionalContext: [...(r.additionalContext ?? []), text] }
+  if (!enabled || (await off($)) || r.sections.some(x => x.id === SECTION)) return r
+  if (shortText === undefined) {
+    shortText = `comment-guard is active. Before writing any code comment, file header, commit or MR text: ${await shortForm($)}\nFull rules: ${join($.plugin.root, GUIDE)}`
+    const now = await $.clock.now()
+    inject(await counters($, 'main', undefined, now), 'short', shortText.length)
+    await saveSoon($, now)
+  }
+  return { ...r, sections: [...r.sections, { id: SECTION, text: shortText, scope: 'session' }] }
 }
 
 async function sessionEnd($: $, e: SessionEndInput, next: (e: SessionEndInput) => Promise<SessionEndResult>): Promise<SessionEndResult> {
@@ -513,6 +515,7 @@ async function statsCommand($: $, e: { args: string }): Promise<{ text: string }
 export const register: Register = (on, options) => {
   enabled = options.enabled === true
   lazy = {}
+  shortText = undefined
   stats = undefined
   lastSave = 0
   dirTops.clear()
@@ -520,7 +523,7 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: 'Write' }, editGuard).catch(passThrough)
   on('tool.call', { tool: 'Bash' }, bashGuard).catch(passThrough)
   on('tool.call', { tool: 'PowerShell' }, bashGuard).catch(passThrough)
-  on('classic.SessionStart', sessionStart).catch(passThrough)
+  on('prompt.compose', composeSection).catch(passThrough)
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: STATS, description: 'comment-guard counters: checks, denies, fixes, latency, token cost' })
     await prune($).catch(() => undefined)
