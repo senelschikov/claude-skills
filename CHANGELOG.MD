@@ -6,6 +6,8 @@ Add new entries under "Unreleased" and move them under a dated heading when they
 ## Unreleased
 
 ### Added
+- `terragrunt-project-aws`: how the `terraform-iac/aws` live repo differs from the house layout,
+  SSO access grants, account/OU add and import, per-project AWS resources, and its gotchas.
 - `ingress-with-domain`: publish a k8s service on a new public domain from an INFRASTRUCTURE
   ticket: MRs in hiera (nginx vhost), k8s-clusters (ingress), dns and cloudflare; VPN-only first
   if asked.
